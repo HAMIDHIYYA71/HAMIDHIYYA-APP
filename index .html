@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6b4f">
+<link rel="manifest" href="manifest.json">
+<title>AL-MADHRASATHUL HAMIDHIYYA</title>
+<style>
+:root{--bg:#f6f4ee;--card:#fff;--ink:#1d2a24;--muted:#66756d;--brand:#1f6b4f;--brand2:#e6f0ea;--line:#dfe5e1;--bad:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#121815;--card:#1b2420;--ink:#e8efeb;--muted:#9bb0a5;--brand:#5fbf94;--brand2:#22302a;--line:#2c3a34;--bad:#f2857d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Noto Sans Tamil",Latha,sans-serif}
+.top{background:var(--brand);color:#fff;padding:18px 16px}
+.top small{opacity:.85}
+.wrap{max-width:720px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+input,button{font:inherit;border-radius:10px;border:1px solid var(--line);padding:10px 12px;background:var(--card);color:var(--ink);max-width:100%}
+input{width:100%}
+input[type=checkbox]{width:20px;height:20px}
+button{background:var(--brand);color:#fff;border-color:var(--brand);cursor:pointer}
+button.ghost{background:transparent;color:var(--brand)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grow{flex:1 1 180px}
+.gap{height:8px}
+.muted{color:var(--muted);font-size:14px}
+.err{color:var(--bad)}
+.ph{width:60px;height:60px;border-radius:50%;object-fit:cover;background:var(--brand2);color:var(--brand);display:grid;place-items:center;font-weight:700;font-size:22px;flex:none}
+.stats{display:flex;gap:8px;margin:10px 0}
+.stat{flex:1;background:var(--brand2);border-radius:12px;padding:8px;text-align:center}
+.stat b{display:block;font-size:20px;color:var(--brand)}
+.lsn{border-left:3px solid var(--brand);background:var(--brand2);border-radius:8px;padding:6px 10px;margin:6px 0;font-size:15px}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;background:var(--brand2);color:var(--brand)}
+.tag.no{color:var(--bad);background:transparent;border:1px solid var(--bad)}
+.lrow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0}
+@media (max-width:520px){.lrow{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="app"><p class="wrap muted">ஏற்றுகிறது…</p></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// Firebase Console-இல் Web app உருவாக்கியதும் கிடைக்கும் config-ஐ இங்கே ஒட்டவும்
+const firebaseConfig = {
+  apiKey: "AIzaSyAnZI1TMo-pa-rsid8wR22IDsxB6xiWZdc",
+  authDomain: "al-madhrasathul-hamidhiy-99802.firebaseapp.com",
+  projectId: "al-madhrasathul-hamidhiy-99802",
+  storageBucket: "al-madhrasathul-hamidhiy-99802.firebasestorage.app",
+  messagingSenderId: "866437763537",
+  appId: "1:866437763537:web:5c826df24ef7bef62d90f0",
+  measurementId: "G-BESK5M25CT"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app), db = getFirestore(app);
+const secAuth = getAuth(initializeApp(firebaseConfig, "sec")); // மாணவர் கணக்கு உருவாக்க; நிர்வாகி வெளியேறாமல் இருக்க
+const DOMAIN = "madrasa.local";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => new Date().toLocaleDateString('en-CA');
+
+const S = { ready: false, err: '', role: null, sid: null, students: {}, tab: 'a', date: today(), detail: null, msg: '', pending: false, delArm: null };
+let unsub = null;
+
+const photo = (s, cls = 'ph') => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.photo || '')
+  ? `<img class="${cls}" src="${s.photo}" alt="">`
+  : `<div class="${cls}">${esc((s.name || '?').charAt(0))}</div>`;
+
+const monthStats = (s, m) => {
+  const ds = Object.entries(s.days || {}).filter(([d]) => d.startsWith(m));
+  return {
+    present: ds.filter(([, v]) => v.present).length,
+    lessons: ds.reduce((n, [, v]) => n + (v.lessons || []).filter(l => l.s || l.q).length, 0)
+  };
+};
+
+const dayList = s => Object.entries(s.days || {}).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 120).map(([d, v]) => `
+  <div class="card" style="margin:8px 0;padding:10px">
+    <div class="row"><b>${esc(d)}</b><span class="tag ${v.present ? '' : 'no'}">${v.present ? 'வந்தார்' : 'வரவில்லை'}</span></div>
+    ${(v.lessons || []).filter(l => l.s || l.q).map(l => `<div class="lsn">${l.s ? `<b>பாடம்:</b> ${esc(l.s)}` : ''}${l.q ? ` · <b>ஓதல்:</b> ${esc(l.q)}` : ''}${l.u ? `<div class="muted">உஸ்தாத்: ${esc(l.u)}</div>` : ''}</div>`).join('') || '<div class="muted">பாடம் பதிவு இல்லை</div>'}
+  </div>`).join('') || '<p class="muted">பதிவுகள் இல்லை</p>';
+
+const hdr = (title, sub) => `<div class="top"><div class="row" style="justify-content:space-between"><div><b style="font-size:18px">${esc(title)}</b><br><small>${esc(sub)}</small></div><button class="ghost" style="color:#fff;border-color:#fff" data-act="out">வெளியேறு</button></div></div>`;
+
+function loginView() {
+  return `<div class="top"><b style="font-size:18px">AL-MADHRASATHUL HAMIDHIYYA</b><br><small>வருகை & பாடம் பதிவு · காயல்பட்டினம்</small></div>
+  <div class="wrap">
+    <div class="card row">
+      <button data-act="tab" data-t="a" class="grow ${S.tab === 'a' ? '' : 'ghost'}">நிர்வாகி / உஸ்தாத்</button>
+      <button data-act="tab" data-t="s" class="grow ${S.tab === 's' ? '' : 'ghost'}">மாணவர்</button>
+    </div>
+    <div class="card">
+      ${S.tab === 'a'
+        ? `<input id="em" type="email" placeholder="மின்னஞ்சல்"><div class="gap"></div><input id="pw" type="password" placeholder="கடவுச்சொல்">`
+        : `<input id="sid" placeholder="மாணவர் ID"><div class="gap"></div><input id="sp" type="password" placeholder="கடவுச்சொல்">`}
+      <div class="gap"></div>
+      <button data-act="login" style="width:100%">உள்நுழை</button>
+      <p class="err">${esc(S.msg)}</p>
+    </div>
+  </div>`;
+}
+
+function studentCard(s) {
+  const d = (s.days || {})[S.date] || { present: false, lessons: [] };
+  const L = [0, 1, 2, 3].map(i => (d.lessons || [])[i] || {});
+  const st = monthStats(s, S.date.slice(0, 7));
+  return `<div class="card" data-id="${esc(s.id)}">
+    <div class="row">${photo(s)}<div class="grow"><b>${esc(s.name)}</b><div class="muted">ID: ${esc(s.id)} · ${esc(s.cls || '')}</div></div></div>
+    <div class="stats"><div class="stat"><b>${st.present}</b>இம்மாத வருகை</div><div class="stat"><b>${st.lessons}</b>இம்மாத பாடம்</div></div>
+    <label class="row"><input type="checkbox" class="pres" ${d.present ? 'checked' : ''}> இன்று வந்தார்</label>
+    ${L.map((l, i) => `<div class="lrow"><input class="ls" placeholder="பாடம் ${i + 1}" value="${esc(l.s || '')}"><input class="lu" placeholder="உஸ்தாத்" value="${esc(l.u || '')}"><input class="lq" placeholder="ஓதல் (குர்ஆன்)" value="${esc(l.q || '')}"></div>`).join('')}
+    <div class="row">
+      <button data-act="save" data-id="${esc(s.id)}">சேமி</button>
+      <button class="ghost" data-act="open" data-id="${esc(s.id)}">விவரம்</button>
+      <button class="ghost" data-act="clearDay" data-id="${esc(s.id)}">இன்றைய பதிவை அழி</button>
+      <button class="ghost" data-act="delStu" data-id="${esc(s.id)}">நீக்கு</button>
+    </div>
+  </div>`;
+}
+
+function adminView() {
+  if (S.detail && S.students[S.detail]) {
+    const s = S.students[S.detail], st = monthStats(s, S.date.slice(0, 7)), all = monthStats(s, '');
+    return hdr('மாணவர் விவரம்', s.name) + `<div class="wrap">
+      <button class="ghost" data-act="back">← திரும்பு</button><div class="gap"></div>
+      <div class="card row">${photo(s)}<div class="grow"><b style="font-size:18px">${esc(s.name)}</b><div class="muted">ID ${esc(s.id)} · ${esc(s.cls || '')}</div></div></div>
+      <div class="stats"><div class="stat"><b>${st.present}</b>இம்மாத வருகை</div><div class="stat"><b>${st.lessons}</b>இம்மாத பாடம்</div><div class="stat"><b>${all.present}</b>மொத்த வருகை</div></div>
+      ${dayList(s)}</div>`;
+  }
+  const list = Object.values(S.students).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  return hdr('நிர்வாகி', 'உஸ்தாத் & மாணவர் பதிவுகள்') + `<div class="wrap">
+    <div class="card row"><label class="grow">தேதி<input type="date" id="dt" value="${S.date}"></label><span class="muted grow">${list.length} மாணவர்கள்</span></div>
+    <div class="card"><b>கடவுச்சொல் மாற்று</b><div class="gap"></div>
+      <input id="npw" type="password" placeholder="புதிய கடவுச்சொல் (குறைந்தது 6 எழுத்து)"><div class="gap"></div>
+      <button data-act="chgPw">மாற்று</button>
+    </div>
+    <div class="card"><b>புதிய மாணவர் சேர்க்க</b><div class="gap"></div>
+      <div class="row"><input id="nN" class="grow" placeholder="மாணவர் பெயர்"><input id="nI" class="grow" placeholder="ID (எ.கா. s001)"></div><div class="gap"></div>
+      <div class="row"><input id="nP" class="grow" placeholder="கடவுச்சொல் (குறைந்தது 6)"><input id="nC" class="grow" placeholder="வகுப்பு"></div><div class="gap"></div>
+      <input type="file" id="nF" accept="image/*"><div class="gap"></div>
+      <button data-act="add">சேர்</button>
+    </div>
+    ${list.map(studentCard).join('') || '<p class="muted">இன்னும் மாணவர்கள் சேர்க்கப்படவில்லை.</p>'}
+  </div>`;
+}
+
+function studentView() {
+  const s = S.students[S.sid];
+  if (!s) return hdr('மாணவர்', S.sid) + `<div class="wrap"><div class="card">இந்த மாணவருக்கு இன்னும் பதிவு இல்லை.</div></div>`;
+  const st = monthStats(s, today().slice(0, 7));
+  return hdr(s.name, `ID ${s.id} · ${s.cls || ''}`) + `<div class="wrap">
+    <div class="card row">${photo(s)}<div class="grow"><b style="font-size:18px">${esc(s.name)}</b><div class="muted">${esc(s.cls || '')}</div></div></div>
+    <div class="stats"><div class="stat"><b>${st.present}</b>இம்மாத வருகை</div><div class="stat"><b>${st.lessons}</b>இம்மாத பாடம்</div></div>
+    <h3 style="margin:14px 0 6px">பதிவுகள்</h3>${dayList(s)}</div>`;
+}
+
+function render() {
+  const app = $('#app');
+  if (S.err) { app.innerHTML = `<div class="wrap"><div class="card err">${esc(S.err)}</div></div>`; return; }
+  if (!S.ready) { app.innerHTML = `<div class="wrap"><p class="muted">ஏற்றுகிறது…</p></div>`; return; }
+  if (!S.role) { app.innerHTML = loginView(); return; }
+  app.innerHTML = S.role === 'staff' ? adminView() : studentView();
+}
+
+const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+function refresh() { if (typing()) { S.pending = true; return; } render(); }
+document.addEventListener('focusout', () => setTimeout(() => { if (S.pending && !typing()) { S.pending = false; render(); } }, 150));
+
+function toast(t) {
+  const e = document.createElement('div');
+  e.textContent = t;
+  e.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--brand);color:#fff;padding:10px 16px;border-radius:99px;z-index:9';
+  document.body.append(e);
+  setTimeout(() => e.remove(), 2400);
+}
+
+function subscribe() {
+  if (unsub) { unsub(); unsub = null; }
+  S.students = {};
+  if (S.role === 'staff') {
+    unsub = onSnapshot(collection(db, 'students'), q => {
+      S.students = {}; q.forEach(d => { S.students[d.id] = d.data(); }); refresh();
+    }, e => { S.err = e.message; render(); });
+  } else if (S.role === 'student') {
+    unsub = onSnapshot(doc(db, 'students', S.sid), d => {
+      if (d.exists()) S.students = { [S.sid]: d.data() };
+      refresh();
+    }, e => { S.err = e.message; render(); });
+  }
+}
+
+onAuthStateChanged(auth, async u => {
+  S.role = null; S.sid = null; S.err = '';
+  if (u) {
+    try {
+      if (u.email.endsWith('@' + DOMAIN)) { S.role = 'student'; S.sid = u.email.split('@')[0]; }
+      else S.role = 'staff';
+    } catch (e) { S.err = e.message; }
+  }
+  subscribe();
+  S.ready = true;
+  render();
+});
+
+async function login() {
+  S.msg = '';
+  try {
+    if (S.tab === 'a') await signInWithEmailAndPassword(auth, $('#em').value.trim(), $('#pw').value);
+    else await signInWithEmailAndPassword(auth, $('#sid').value.trim().toLowerCase() + '@' + DOMAIN, $('#sp').value);
+  } catch (e) {
+    S.msg = 'உள்நுழைய முடியவில்லை. ID/மின்னஞ்சல், கடவுச்சொல்லைச் சரிபார்க்கவும்';
+    render();
+  }
+}
+
+async function changePw() {
+  const p = $('#npw').value;
+  if (p.length < 6) return toast('குறைந்தது 6 எழுத்து வேண்டும்');
+  try { await updatePassword(auth.currentUser, p); $('#npw').value = ''; toast('கடவுச்சொல் மாற்றப்பட்டது'); }
+  catch (e) { toast(e.code === 'auth/requires-recent-login' ? 'மீண்டும் உள்நுழைந்து முயலுங்கள்' : 'மாற்ற முடியவில்லை'); }
+}
+
+function shrink(f) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(f), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 160 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.75));
+    };
+    im.onerror = () => rej(new Error('photo'));
+    im.src = u;
+  });
+}
+
+async function addStudent() {
+  const n = $('#nN').value.trim(), i = $('#nI').value.trim().toLowerCase(), p = $('#nP').value;
+  if (!n || !i || !p) return toast('பெயர், ID, கடவுச்சொல் கட்டாயம்');
+  if (!/^[a-z0-9_]+$/.test(i)) return toast('ID-யில் ஆங்கில சிறிய எழுத்து, எண், _ மட்டும்');
+  if (p.length < 6) return toast('கடவுச்சொல் குறைந்தது 6 எழுத்து');
+  if (S.students[i]) return toast('இந்த ID ஏற்கனவே உள்ளது');
+  const f = $('#nF').files[0];
+  let photoData = '';
+  try { if (f) photoData = await shrink(f); } catch (e) { toast('புகைப்படம் ஏற்ற முடியவில்லை'); }
+  try {
+    await createUserWithEmailAndPassword(secAuth, i + '@' + DOMAIN, p);
+    await signOut(secAuth);
+  } catch (e) {
+    return toast(e.code === 'auth/email-already-in-use' ? 'இந்த ID ஏற்கனவே கணக்கில் உள்ளது' : 'மாணவர் கணக்கு உருவாக்க முடியவில்லை');
+  }
+  await setDoc(doc(db, 'students', i), { id: i, name: n, cls: $('#nC').value.trim(), photo: photoData, days: {} });
+  ['#nN', '#nI', '#nP', '#nC', '#nF'].forEach(q => $(q).value = '');
+  toast('மாணவர் சேர்க்கப்பட்டார்');
+}
+
+async function save(id, card) {
+  const lessons = [...card.querySelectorAll('.lrow')].map(r => ({
+    s: r.querySelector('.ls').value.trim(), u: r.querySelector('.lu').value.trim(), q: r.querySelector('.lq').value.trim()
+  })).filter(l => l.s || l.q || l.u);
+  await setDoc(doc(db, 'students', id), { days: { [S.date]: { present: card.querySelector('.pres').checked, lessons } } }, { merge: true });
+  toast('சேமிக்கப்பட்டது');
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  if (a === 'tab') { S.tab = b.dataset.t; S.msg = ''; render(); }
+  else if (a === 'login') login();
+  else if (a === 'out') { S.detail = null; signOut(auth); }
+  else if (a === 'add') addStudent();
+  else if (a === 'chgPw') changePw();
+  else if (a === 'save') save(id, b.closest('.card'));
+  else if (a === 'open') { S.detail = id; render(); window.scrollTo(0, 0); }
+  else if (a === 'back') { S.detail = null; render(); }
+  else if (a === 'delStu' || a === 'clearDay') {
+    const key = a + id;
+    if (S.delArm !== key) { S.delArm = key; return toast('உறுதி செய்ய மீண்டும் அழுத்தவும்'); }
+    S.delArm = null;
+    if (a === 'delStu') { await deleteDoc(doc(db, 'students', id)); if (S.detail === id) S.detail = null; toast('மாணவர் நீக்கப்பட்டார்'); }
+    else { await updateDoc(doc(db, 'students', id), { [`days.${S.date}`]: deleteField() }); toast('இன்றைய பதிவு அழிக்கப்பட்டது'); }
+  }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'dt') { S.date = e.target.value || today(); render(); }
+});
+</script>
+</body>
+</html>

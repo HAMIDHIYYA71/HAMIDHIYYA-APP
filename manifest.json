@@ -1,0 +1,8 @@
+{
+  "name": "AL-MADHRASATHUL HAMIDHIYYA",
+  "short_name": "Madrasa",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f4ee",
+  "theme_color": "#1f6b4f"
+}
