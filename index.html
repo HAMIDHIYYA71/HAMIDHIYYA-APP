@@ -85,7 +85,6 @@ const dayList = s => Object.entries(s.days || {}).sort((a, b) => b[0].localeComp
   </div>`).join('') || '<p class="muted">பதிவுகள் இல்லை</p>';
 
 const hdr = (title, sub) => `<div class="top"><div class="row" style="justify-content:space-between"><div><b style="font-size:18px">${esc(title)}</b><br><small>${esc(sub)}</small></div><button class="ghost" style="color:#fff;border-color:#fff" data-act="out">வெளியேறு</button></div></div>`;
-
 function loginView() {
   return `<div class="top"><b style="font-size:18px">AL-MADHRASATHUL HAMIDHIYYA</b><br><small>வருகை & பாடம் பதிவு · காயல்பட்டினம்</small></div>
   <div class="wrap">
