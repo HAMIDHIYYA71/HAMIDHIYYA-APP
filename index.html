@@ -84,9 +84,10 @@ const dayList = s => Object.entries(s.days || {}).sort((a, b) => b[0].localeComp
     ${(v.lessons || []).filter(l => l.s || l.q).map(l => `<div class="lsn">${l.s ? `<b>பாடம்:</b> ${esc(l.s)}` : ''}${l.q ? ` · <b>ஓதல்:</b> ${esc(l.q)}` : ''}${l.u ? `<div class="muted">உஸ்தாத்: ${esc(l.u)}</div>` : ''}</div>`).join('') || '<div class="muted">பாடம் பதிவு இல்லை</div>'}
   </div>`).join('') || '<p class="muted">பதிவுகள் இல்லை</p>';
 
-const hdr = (title, sub) => `<div class="top"><div class="row" style="justify-content:space-between"><div><b style="font-size:18px">${esc(title)}</b><br><small>${esc(sub)}</small></div><button class="ghost" style="color:#fff;border-color:#fff" data-act="out">வெளியேறு</button></div></div>`;
+const hdr = (title, sub) => `<div class="top"><div class="row" style="justify-content:space-between;align-items:center"><div class="row" style="align-items:center;gap:12px"><img src="IMG-20250802-WA0069(1).jpg" alt="AL-MADHRASATHUL HAMIDHIYYA Logo" style="width:70px;height:70px;object-fit:contain;background:#fff;border-radius:8px"><div><b style="font-size:18px">${esc(title)}</b><br><small>${esc(sub)}</small></div></div><button class="ghost" style="color:#fff;border-color:#fff" data-act="out">வெளியேறு</button></div></div>`;
+
 function loginView() {
-  return `<div class="top"><b style="font-size:18px">AL-MADHRASATHUL HAMIDHIYYA</b><br><small>வருகை & பாடம் பதிவு · காயல்பட்டினம்</small></div>
+  return `<div class="top" style="text-align:center"><img src="IMG-20250802-WA0069(1).jpg" alt="AL-MADHRASATHUL HAMIDHIYYA Logo" style="width:90px;height:90px;object-fit:contain;background:#fff;border-radius:10px;margin-bottom:8px"><br><b style="font-size:18px">AL-MADHRASATHUL HAMIDHIYYA</b><br><small>வருகை & பாடம் பதிவு · காயல்பட்டினம்</small></div>
   <div class="wrap">
     <div class="card row">
       <button data-act="tab" data-t="a" class="grow ${S.tab === 'a' ? '' : 'ghost'}">நிர்வாகி / உஸ்தாத்</button>
