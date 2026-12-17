@@ -33,6 +33,11 @@ button.ghost{background:transparent;color:var(--brand)}
 .tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;background:var(--brand2);color:var(--brand)}
 .tag.no{color:var(--bad);background:transparent;border:1px solid var(--bad)}
 .lrow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0}
+.ph.big{width:140px;height:140px;font-size:48px;margin:0 auto}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl td,.tbl th{border:1px solid var(--line);padding:6px;text-align:center}
+select{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+@media print{body{background:#fff;color:#000}.noprint{display:none}}
 @media (max-width:520px){.lrow{grid-template-columns:1fr}}
 </style>
 </head>
@@ -58,12 +63,13 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app), db = getFirestore(app);
 const secAuth = getAuth(initializeApp(firebaseConfig, "sec")); // மாணவர் கணக்கு உருவாக்க; நிர்வாகி வெளியேறாமல் இருக்க
 const DOMAIN = "madrasa.local";
+const ADMIN_EMAIL = "noohhusny96@gmail.com"; // நிர்வாகி மின்னஞ்சல் (திரையில் காட்டப்படாது)
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today = () => new Date().toLocaleDateString('en-CA');
 
-const S = { ready: false, err: '', role: null, sid: null, students: {}, tab: 'a', date: today(), detail: null, msg: '', pending: false, delArm: null };
+const S = { ready: false, err: '', role: null, sid: null, students: {}, tab: 'a', date: today(), detail: null, msg: '', pending: false, delArm: null, cls: '', ust: '', report: false };
 let unsub = null;
 
 const photo = (s, cls = 'ph') => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.photo || '')
@@ -84,10 +90,10 @@ const dayList = s => Object.entries(s.days || {}).sort((a, b) => b[0].localeComp
     ${(v.lessons || []).filter(l => l.s || l.q).map(l => `<div class="lsn">${l.s ? `<b>பாடம்:</b> ${esc(l.s)}` : ''}${l.q ? ` · <b>ஓதல்:</b> ${esc(l.q)}` : ''}${l.u ? `<div class="muted">உஸ்தாத்: ${esc(l.u)}</div>` : ''}</div>`).join('') || '<div class="muted">பாடம் பதிவு இல்லை</div>'}
   </div>`).join('') || '<p class="muted">பதிவுகள் இல்லை</p>';
 
-const hdr = (title, sub) => `<div class="top"><div class="row" style="justify-content:space-between;align-items:center"><div class="row" style="align-items:center;gap:12px"><img src="IMG-20250802-WA0069(1).jpg" alt="AL-MADHRASATHUL HAMIDHIYYA Logo" style="width:70px;height:70px;object-fit:contain;background:#fff;border-radius:8px"><div><b style="font-size:18px">${esc(title)}</b><br><small>${esc(sub)}</small></div></div><button class="ghost" style="color:#fff;border-color:#fff" data-act="out">வெளியேறு</button></div></div>`;
+const hdr = (title, sub) => `<div class="top"><div class="row" style="justify-content:space-between"><div><b style="font-size:18px">${esc(title)}</b><br><small>${esc(sub)}</small></div><button class="ghost" style="color:#fff;border-color:#fff" data-act="out">வெளியேறு</button></div><div id="clock" style="margin-top:8px;font-size:15px;font-weight:600">${clockText()}</div></div>`;
 
 function loginView() {
-  return `<div class="top" style="text-align:center"><img src="IMG-20250802-WA0069(1).jpg" alt="AL-MADHRASATHUL HAMIDHIYYA Logo" style="width:90px;height:90px;object-fit:contain;background:#fff;border-radius:10px;margin-bottom:8px"><br><b style="font-size:18px">AL-MADHRASATHUL HAMIDHIYYA</b><br><small>வருகை & பாடம் பதிவு · காயல்பட்டினம்</small></div>
+  return `<div class="top"><b style="font-size:18px">AL-MADHRASATHUL HAMIDHIYYA</b><br><small>வருகை & பாடம் பதிவு · காயல்பட்டினம்</small><div id="clock" style="margin-top:8px;font-size:15px;font-weight:600">${clockText()}</div></div>
   <div class="wrap">
     <div class="card row">
       <button data-act="tab" data-t="a" class="grow ${S.tab === 'a' ? '' : 'ghost'}">நிர்வாகி / உஸ்தாத்</button>
@@ -95,7 +101,7 @@ function loginView() {
     </div>
     <div class="card">
       ${S.tab === 'a'
-        ? `<input id="em" type="email" placeholder="மின்னஞ்சல்"><div class="gap"></div><input id="pw" type="password" placeholder="கடவுச்சொல்">`
+        ? `<input id="an" placeholder="நிர்வாகி பெயர்"><div class="gap"></div><input id="pw" type="password" placeholder="கடவுச்சொல்">`
         : `<input id="sid" placeholder="மாணவர் ID"><div class="gap"></div><input id="sp" type="password" placeholder="கடவுச்சொல்">`}
       <div class="gap"></div>
       <button data-act="login" style="width:100%">உள்நுழை</button>
@@ -122,18 +128,71 @@ function studentCard(s) {
   </div>`;
 }
 
+const clockText = () => new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) + ' · இந்திய நேரம் (IST)';
+const ageOf = dob => {
+  if (!dob) return '';
+  const b = new Date(dob), t = new Date();
+  let y = t.getFullYear() - b.getFullYear();
+  const m = t.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && t.getDate() < b.getDate())) y--;
+  return y + ' வயது';
+};
+const idCardHtml = s => `<div class="card" style="border:2px solid var(--brand);border-radius:18px;padding:0;overflow:hidden">
+  <div style="background:var(--brand);color:#fff;padding:10px 14px;text-align:center"><b>AL-MADHRASATHUL HAMIDHIYYA</b><div style="font-size:13px;opacity:.9">KAYALPATNAM · மாணவர் அடையாள அட்டை</div></div>
+  <div class="row" style="padding:14px;align-items:flex-start">${photo(s, 'ph big')}<div class="grow"><b style="font-size:20px">${esc(s.name)}</b><div class="muted">ID: ${esc(s.id)} · ${esc(s.cls || '')}</div><div style="margin-top:6px">பிறந்த தேதி: <b>${esc(s.dob || '—')}</b></div><div>வயது: <b>${esc(ageOf(s.dob) || '—')}</b></div><div>சேர்ந்த தேதி: <b>${esc(s.joinDate || '—')}</b></div></div></div>
+</div>`;
+const profileHtml = s => {
+  const last = Object.keys(s.days || {}).sort().reverse()
+    .map(d => ({ d, q: ((s.days[d].lessons || []).filter(l => l.q).pop() || {}).q }))
+    .find(x => x.q);
+  const rows = [['பிறந்த தேதி', s.dob], ['வயது', ageOf(s.dob)], ['தாயார்', s.mother], ['தந்தை', s.father], ['சேர்ந்த தேதி', s.joinDate], ['ஓதி முடித்த தேதி', s.completedDate], ['தற்போது ஓதுவது', last ? last.q + ' (' + last.d + ')' : '']];
+  return `<div class="card">${rows.map(([k, v]) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span class="muted">${k}</span><b>${esc(v || '—')}</b></div>`).join('')}</div>`;
+};
+const allStudents = () => Object.values(S.students);
+const uniqSorted = a => [...new Set(a.filter(Boolean))].sort();
+const classList = () => uniqSorted(allStudents().map(s => s.cls));
+const ustList = () => uniqSorted(allStudents().flatMap(s => Object.values(s.days || {}).flatMap(d => (d.lessons || []).map(l => l.u))));
+const inList = s => !S.cls || s.cls === S.cls;
+const quranCount = (s, m) => Object.entries(s.days || {}).filter(([d]) => d.startsWith(m)).reduce((n, [, v]) => n + (v.lessons || []).filter(l => l.q).length, 0);
+function ustPanel() {
+  const m = S.date.slice(0, 7), rows = [];
+  allStudents().forEach(s => Object.entries(s.days || {}).forEach(([d, v]) => {
+    if (d.startsWith(m)) (v.lessons || []).forEach(l => { if (l.u === S.ust) rows.push({ d, n: s.name, s: l.s, q: l.q }); });
+  }));
+  rows.sort((a, b) => b.d.localeCompare(a.d));
+  return `<div class="card"><b>உஸ்தாத்: ${esc(S.ust)} · இம்மாதம்</b><div class="muted">${rows.length} பதிவுகள்</div>${rows.map(r => `<div class="lsn">${r.d} · <b>${esc(r.n)}</b> · ${esc(r.s || '')}${r.q ? ` · ஓதல்: ${esc(r.q)}` : ''}</div>`).join('')}</div>`;
+}
+function reportView() {
+  const m = S.date.slice(0, 7);
+  const rows = allStudents().filter(inList).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map((s, i) => {
+    const st = monthStats(s, m);
+    return `<tr><td>${i + 1}</td><td style="text-align:left">${esc(s.name)}</td><td>${esc(s.cls || '')}</td><td>${st.present}</td><td>${st.lessons}</td><td>${quranCount(s, m)}</td></tr>`;
+  }).join('');
+  return `<div class="wrap">
+    <div class="card noprint row"><button class="ghost" data-act="back2">← திரும்பு</button><button data-act="print">அச்சடி / PDF</button></div>
+    <div class="card"><b style="font-size:18px">AL-MADHRASATHUL HAMIDHIYYA</b><div class="muted">வருகை & பாடம் அறிக்கை · ${m}${S.cls ? ' · வகுப்பு: ' + esc(S.cls) : ''}</div>
+    <table class="tbl" style="margin-top:10px"><tr><th>வ.எண்</th><th>பெயர்</th><th>வகுப்பு</th><th>வருகை</th><th>பாடம்</th><th>ஓதல்</th></tr>${rows}</table></div>
+  </div>`;
+}
 function adminView() {
   if (S.detail && S.students[S.detail]) {
     const s = S.students[S.detail], st = monthStats(s, S.date.slice(0, 7)), all = monthStats(s, '');
     return hdr('மாணவர் விவரம்', s.name) + `<div class="wrap">
       <button class="ghost" data-act="back">← திரும்பு</button><div class="gap"></div>
       <div class="card row">${photo(s)}<div class="grow"><b style="font-size:18px">${esc(s.name)}</b><div class="muted">ID ${esc(s.id)} · ${esc(s.cls || '')}</div></div></div>
+      ${idCardHtml(s)}${profileHtml(s)}<div class="card"><b>மாணவர் விவரம் திருத்த</b><div class="gap"></div><input id="eN" value="${esc(s.name)}" placeholder="பெயர்"><div class="gap"></div><input id="eC" value="${esc(s.cls || '')}" placeholder="வகுப்பு"><div class="gap"></div>
+      <input id="eMo" value="${esc(s.mother || '')}" placeholder="தாயார் பெயர்"><div class="gap"></div>
+      <input id="eFa" value="${esc(s.father || '')}" placeholder="தந்தை பெயர்"><div class="gap"></div>
+      <span class="muted">சேர்ந்த தேதி</span><input id="eJo" type="date" value="${esc(s.joinDate || '')}"><div class="gap"></div>
+      <span class="muted">பிறந்த தேதி</span><input id="eDb" type="date" value="${esc(s.dob || '')}"><div class="gap"></div>
+      <span class="muted">ஓதி முடித்த தேதி</span><input id="eDo" type="date" value="${esc(s.completedDate || '')}"><div class="gap"></div><div class="row"><button data-act="saveInfo" data-id="${esc(s.id)}">சேமி</button><button class="ghost" data-act="delStu" data-id="${esc(s.id)}">மாணவரை நீக்கு</button></div></div>
       <div class="stats"><div class="stat"><b>${st.present}</b>இம்மாத வருகை</div><div class="stat"><b>${st.lessons}</b>இம்மாத பாடம்</div><div class="stat"><b>${all.present}</b>மொத்த வருகை</div></div>
       ${dayList(s)}</div>`;
   }
-  const list = Object.values(S.students).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const list = Object.values(S.students).filter(inList).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   return hdr('நிர்வாகி', 'உஸ்தாத் & மாணவர் பதிவுகள்') + `<div class="wrap">
     <div class="card row"><label class="grow">தேதி<input type="date" id="dt" value="${S.date}"></label><span class="muted grow">${list.length} மாணவர்கள்</span></div>
+    <div class="card row"><select id="fc" class="grow"><option value="">எல்லா வகுப்பும்</option>${classList().map(c => `<option ${S.cls === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><select id="fu" class="grow"><option value="">எல்லா உஸ்தாத்</option>${ustList().map(u => `<option ${S.ust === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select><button data-act="report">அறிக்கை / PDF</button></div>
     <div class="card"><b>கடவுச்சொல் மாற்று</b><div class="gap"></div>
       <input id="npw" type="password" placeholder="புதிய கடவுச்சொல் (குறைந்தது 6 எழுத்து)"><div class="gap"></div>
       <button data-act="chgPw">மாற்று</button>
@@ -141,10 +200,13 @@ function adminView() {
     <div class="card"><b>புதிய மாணவர் சேர்க்க</b><div class="gap"></div>
       <div class="row"><input id="nN" class="grow" placeholder="மாணவர் பெயர்"><input id="nI" class="grow" placeholder="ID (எ.கா. s001)"></div><div class="gap"></div>
       <div class="row"><input id="nP" class="grow" placeholder="கடவுச்சொல் (குறைந்தது 6)"><input id="nC" class="grow" placeholder="வகுப்பு"></div><div class="gap"></div>
+      <div class="row"><input id="nMo" class="grow" placeholder="தாயார் பெயர்"><input id="nFa" class="grow" placeholder="தந்தை பெயர்"></div><div class="gap"></div>
+      <span class="muted">சேர்ந்த தேதி</span><input id="nJo" type="date"><div class="gap"></div>
+      <span class="muted">பிறந்த தேதி</span><input id="nDo" type="date"><div class="gap"></div>
       <input type="file" id="nF" accept="image/*"><div class="gap"></div>
       <button data-act="add">சேர்</button>
     </div>
-    ${list.map(studentCard).join('') || '<p class="muted">இன்னும் மாணவர்கள் சேர்க்கப்படவில்லை.</p>'}
+    ${S.ust ? ustPanel() : ''}${list.map(studentCard).join('') || '<p class="muted">இன்னும் மாணவர்கள் சேர்க்கப்படவில்லை.</p>'}
   </div>`;
 }
 
@@ -153,7 +215,7 @@ function studentView() {
   if (!s) return hdr('மாணவர்', S.sid) + `<div class="wrap"><div class="card">இந்த மாணவருக்கு இன்னும் பதிவு இல்லை.</div></div>`;
   const st = monthStats(s, today().slice(0, 7));
   return hdr(s.name, `ID ${s.id} · ${s.cls || ''}`) + `<div class="wrap">
-    <div class="card row">${photo(s)}<div class="grow"><b style="font-size:18px">${esc(s.name)}</b><div class="muted">${esc(s.cls || '')}</div></div></div>
+    ${idCardHtml(s)}${profileHtml(s)}
     <div class="stats"><div class="stat"><b>${st.present}</b>இம்மாத வருகை</div><div class="stat"><b>${st.lessons}</b>இம்மாத பாடம்</div></div>
     <h3 style="margin:14px 0 6px">பதிவுகள்</h3>${dayList(s)}</div>`;
 }
@@ -163,7 +225,7 @@ function render() {
   if (S.err) { app.innerHTML = `<div class="wrap"><div class="card err">${esc(S.err)}</div></div>`; return; }
   if (!S.ready) { app.innerHTML = `<div class="wrap"><p class="muted">ஏற்றுகிறது…</p></div>`; return; }
   if (!S.role) { app.innerHTML = loginView(); return; }
-  app.innerHTML = S.role === 'staff' ? adminView() : studentView();
+  app.innerHTML = S.role === 'staff' ? (S.report ? reportView() : adminView()) : studentView();
 }
 
 const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
@@ -209,7 +271,7 @@ onAuthStateChanged(auth, async u => {
 async function login() {
   S.msg = '';
   try {
-    if (S.tab === 'a') await signInWithEmailAndPassword(auth, $('#em').value.trim(), $('#pw').value);
+    if (S.tab === 'a') await signInWithEmailAndPassword(auth, ADMIN_EMAIL, $('#pw').value);
     else await signInWithEmailAndPassword(auth, $('#sid').value.trim().toLowerCase() + '@' + DOMAIN, $('#sp').value);
   } catch (e) {
     S.msg = 'உள்நுழைய முடியவில்லை. ID/மின்னஞ்சல், கடவுச்சொல்லைச் சரிபார்க்கவும்';
@@ -253,8 +315,8 @@ async function addStudent() {
   } catch (e) {
     return toast(e.code === 'auth/email-already-in-use' ? 'இந்த ID ஏற்கனவே கணக்கில் உள்ளது' : 'மாணவர் கணக்கு உருவாக்க முடியவில்லை');
   }
-  await setDoc(doc(db, 'students', i), { id: i, name: n, cls: $('#nC').value.trim(), photo: photoData, days: {} });
-  ['#nN', '#nI', '#nP', '#nC', '#nF'].forEach(q => $(q).value = '');
+  await setDoc(doc(db, 'students', i), { id: i, name: n, cls: $('#nC').value.trim(), photo: photoData, mother: $('#nMo').value.trim(), father: $('#nFa').value.trim(), joinDate: $('#nJo').value, dob: $('#nDo').value, completedDate: '', days: {} });
+  ['#nN', '#nI', '#nP', '#nC', '#nF', '#nMo', '#nFa', '#nJo', '#nDo'].forEach(q => $(q).value = '');
   toast('மாணவர் சேர்க்கப்பட்டார்');
 }
 
@@ -278,6 +340,15 @@ document.addEventListener('click', async e => {
   else if (a === 'save') save(id, b.closest('.card'));
   else if (a === 'open') { S.detail = id; render(); window.scrollTo(0, 0); }
   else if (a === 'back') { S.detail = null; render(); }
+  else if (a === 'report') { S.report = true; render(); }
+  else if (a === 'back2') { S.report = false; render(); }
+  else if (a === 'print') window.print();
+  else if (a === 'saveInfo') {
+    const n = $('#eN').value.trim();
+    if (!n) return toast('பெயர் வேண்டும்');
+    await setDoc(doc(db, 'students', id), { name: n, cls: $('#eC').value.trim(), mother: $('#eMo').value.trim(), father: $('#eFa').value.trim(), joinDate: $('#eJo').value, dob: $('#eDb').value, completedDate: $('#eDo').value }, { merge: true });
+    toast('சேமிக்கப்பட்டது');
+  }
   else if (a === 'delStu' || a === 'clearDay') {
     const key = a + id;
     if (S.delArm !== key) { S.delArm = key; return toast('உறுதி செய்ய மீண்டும் அழுத்தவும்'); }
@@ -288,7 +359,10 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'dt') { S.date = e.target.value || today(); render(); }
+  if (e.target.id === 'fc') { S.cls = e.target.value; render(); }
+  if (e.target.id === 'fu') { S.ust = e.target.value; render(); }
 });
+setInterval(() => { const c = document.getElementById('clock'); if (c) c.textContent = clockText(); }, 1000);
 </script>
 </body>
 </html>
