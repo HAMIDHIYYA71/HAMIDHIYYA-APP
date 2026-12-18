@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1f6b4f">
 <link rel="manifest" href="manifest.json">
-<title>AL - MADHRASATHUL HAMIDHIYYA · அல் மதரசுல் ஹாமியா</title>
+<title>AL-MADHRASATHUL HAMIDHIYYA</title>
 <style>
 :root{--bg:#f6f4ee;--card:#fff;--ink:#1d2a24;--muted:#66756d;--brand:#1f6b4f;--brand2:#e6f0ea;--line:#dfe5e1;--bad:#b3261e;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#121815;--card:#1b2420;--ink:#e8efeb;--muted:#9bb0a5;--brand:#5fbf94;--brand2:#22302a;--line:#2c3a34;--bad:#f2857d;color-scheme:dark}}
@@ -50,6 +50,16 @@ select{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line)
 .st-B{background:#1565c0;color:#fff}
 @media print{body{background:#fff;color:#000}.noprint{display:none}}
 @media (max-width:520px){.lrow{grid-template-columns:1fr}}
+
+
+/* புதிய தோற்றம் */
+.top{background:linear-gradient(135deg,#1f6b4f 0%,#2e9e7a 60%,#6cc070 100%);border-radius:0 0 28px 28px;padding:20px 18px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.top img{border-radius:14px}
+#clock{display:inline-block;margin-top:10px;background:rgba(255,255,255,.22);padding:6px 14px;border-radius:999px;font-size:14px}
+.card{border-radius:20px;border:none;box-shadow:0 4px 14px rgba(31,107,79,.12)}
+.card:not(.noprint){border-left:6px solid #2e9e7a}
+button{border-radius:16px;background:linear-gradient(135deg,#1f6b4f,#2e9e7a);font-weight:700}
+button.ghost{background:transparent}
 </style>
 </head>
 <body>
@@ -102,10 +112,10 @@ const dayList = s => Object.entries(s.days || {}).sort((a, b) => b[0].localeComp
     ${(v.lessons || []).filter(l => l.s || l.q || l.st).map(l => `<div class="lsn">${l.st ? stTag({ status: l.st }) + ' ' : ''}${l.s ? `<b>பாடம்:</b> ${esc(l.s)}` : ''}${l.q ? ` · <b>ஓதல்:</b> ${esc(l.q)}` : ''}${l.u ? `<div class="muted">உஸ்தாத்: ${esc(l.u)}</div>` : ''}</div>`).join('') || '<div class="muted">பாடம் பதிவு இல்லை</div>'}
   </div>`).join('') || '<p class="muted">பதிவுகள் இல்லை</p>';
 
-const hdr = (title, sub) => `<div class="top"><div class="row" style="justify-content:space-between"><div style="display:flex;gap:10px;align-items:center"><img src="${LOGO}" alt="" style="height:52px;background:#fff;border-radius:10px;padding:3px"><div><small style="opacity:.9">AL - MADHRASATHUL HAMIDHIYYA · அல் மதரசுல் ஹாமியா</small><br><b style="font-size:18px">${esc(title)}</b><br><small>${esc(sub)}</small></div></div><button class="ghost" style="color:#fff;border-color:#fff" data-act="out">வெளியேறு</button></div><div id="clock" style="margin-top:8px;font-size:15px;font-weight:600">${clockText()}</div></div>`;
+const hdr = (title, sub) => `<div class="top"><div class="row" style="justify-content:space-between"><div style="display:flex;gap:10px;align-items:center"><img src="${LOGO}" alt="" style="height:52px;background:#fff;border-radius:10px;padding:3px"><div><small style="opacity:.9">AL-MADHRASATHUL HAMIDHIYYA</small><br><b style="font-size:18px">${esc(title)}</b><br><small>KAYALPATNAM</small></div></div><button class="ghost" style="color:#fff;border-color:#fff" data-act="out">வெளியேறு</button></div><div id="clock" style="margin-top:8px;font-size:15px;font-weight:600">${clockText()}</div></div>`;
 
 function loginView() {
-  return `<div class="top"><img src="${LOGO}" alt="" style="float:left;height:72px;margin-right:12px;background:#fff;border-radius:12px;padding:4px"><b style="font-size:18px">AL - MADHRASATHUL HAMIDHIYYA · அல் மதரசுல் ஹாமியா</b><br><small>வருகை & பாடம் பதிவு · காயல்பட்டினம்</small><div id="clock" style="margin-top:8px;font-size:15px;font-weight:600">${clockText()}</div></div>
+  return `<div class="top"><img src="${LOGO}" alt="" style="float:left;height:72px;margin-right:12px;background:#fff;border-radius:12px;padding:4px"><b style="font-size:18px">AL-MADHRASATHUL HAMIDHIYYA</b><br><small>KAYALPATNAM</small><div id="clock" style="margin-top:8px;font-size:15px;font-weight:600">${clockText()}</div></div>
   <div class="wrap">
     <div class="card row">
       <button data-act="tab" data-t="a" class="grow ${S.tab === 'a' ? '' : 'ghost'}">நிர்வாகி / உஸ்தாத்</button>
@@ -177,7 +187,7 @@ const ageOf = dob => {
   return y + ' வயது';
 };
 const idCardHtml = s => `<div class="card" style="border:2px solid var(--brand);border-radius:18px;padding:0;overflow:hidden">
-  <div style="background:var(--brand);color:#fff;padding:10px 14px;text-align:center"><b>AL - MADHRASATHUL HAMIDHIYYA · அல் மதரசுல் ஹாமியா</b><div style="font-size:13px;opacity:.9">KAYALPATNAM · மாணவர் அடையாள அட்டை</div></div>
+  <div style="background:var(--brand);color:#fff;padding:10px 14px;text-align:center"><b>AL-MADHRASATHUL HAMIDHIYYA</b><div style="font-size:13px;opacity:.9">KAYALPATNAM · மாணவர் அடையாள அட்டை</div></div>
   <div class="row" style="padding:14px;align-items:flex-start">${photo(s, 'ph big')}<div class="grow"><b style="font-size:20px">${esc(s.name)}</b><div class="muted">ID: ${esc(s.id)} · ${esc(s.cls || '')}</div><div style="margin-top:6px">பிறந்த தேதி: <b>${esc(s.dob || '—')}</b></div><div>வயது: <b>${esc(ageOf(s.dob) || '—')}</b></div><div>சேர்ந்த தேதி: <b>${esc(s.joinDate || '—')}</b></div></div></div>
 </div>`;
 const profileHtml = s => {
@@ -209,7 +219,7 @@ function reportView() {
   }).join('');
   return `<div class="wrap">
     <div class="card noprint row"><button class="ghost" data-act="back2">← திரும்பு</button><button data-act="print">அச்சடி / PDF</button></div>
-    <div class="card"><b style="font-size:18px">AL - MADHRASATHUL HAMIDHIYYA · அல் மதரசுல் ஹாமியா</b><div class="muted">வருகை & பாடம் அறிக்கை · ${m}${S.cls ? ' · வகுப்பு: ' + esc(S.cls) : ''}</div>
+    <div class="card"><b style="font-size:18px">AL-MADHRASATHUL HAMIDHIYYA</b><div class="muted">வருகை & பாடம் அறிக்கை · ${m}${S.cls ? ' · வகுப்பு: ' + esc(S.cls) : ''}</div>
     <table class="tbl" style="margin-top:10px"><tr><th>வ.எண்</th><th>பெயர்</th><th>வகுப்பு</th><th>வருகை</th><th>பாடம்</th><th>ஓதல்</th></tr>${rows}</table></div>
   </div>`;
 }
