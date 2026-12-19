@@ -97,7 +97,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today = () => new Date().toLocaleDateString('en-CA');
 
-const S = { ready: false, err: '', role: null, sid: null, students: {}, tab: 'a', date: today(), detail: null, msg: '', pending: false, delArm: null, cls: '', ust: '', report: false, period: 'M', pdfId: null };
+const S = { ready: false, err: '', role: null, sid: null, students: {}, tab: 'a', date: today(), detail: null, msg: '', pending: false, delArm: null, cls: '', ust: '', report: false, period: 'M', pdfId: null, mEdit: false };
 let unsub = null;
 
 const photo = (s, cls = 'ph') => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.photo || '')
@@ -227,13 +227,20 @@ const studentPdfView = s => {
   </div>`;
 };
 const EXAMS = [['first', 'முதல் ஆண்டு'], ['half', 'அரை ஆண்டு'], ['full', 'முழு ஆண்டு']];
-const EXAM_SUBJ = [['full', 'ஃபுல் எக்ஸாம்'], ['tajweed', 'தஜ்வீத் எக்ஸாம்']];
+const EXAM_SUBJ = [['full', 'குர்ஆன் தேர்வு'], ['tajweed', 'தஜ்வீத் தேர்வு']];
 const marksHtml = (s, edit) => {
-  const m = s.marks || {};
-  const rows = EXAMS.map(([e, t]) => `<div style="margin:8px 0"><b>${t}</b><div class="row">${EXAM_SUBJ.map(([k, st]) => edit
+  const yr = S.mYear || S.date.slice(0, 4);
+  const m = (s.marks || {})[yr] || {};
+  const can = edit && S.mEdit;
+  const rows = EXAMS.map(([e, t]) => `<div style="margin:8px 0"><b>${t}</b><div class="row">${EXAM_SUBJ.map(([k, st]) => can
     ? `<label class="grow muted">${st}<input type="number" min="0" id="m_${e}_${k}" value="${esc(((m[e] || {})[k]) ?? '')}"></label>`
     : `<div class="grow stat"><b>${esc(((m[e] || {})[k]) ?? '—')}</b>${st}</div>`).join('')}</div></div>`).join('');
-  return `<div class="card"><b>மதிப்பெண்</b>${rows}${edit ? `<div class="gap"></div><button data-act="saveMarks" data-id="${esc(s.id)}">மதிப்பெண் சேமி</button>` : ''}</div>`;
+  const btn = !edit ? '' : (S.mEdit
+    ? `<div class="gap"></div><button data-act="saveMarks" data-id="${esc(s.id)}">சேமி</button>`
+    : `<div class="gap"></div><button class="ghost" data-act="mEdit">திருத்து</button>`);
+  return `<div class="card"><b>மதிப்பெண்</b>
+    <div class="row" style="margin-top:8px"><label class="grow muted">தேர்வு ஆண்டு<input type="number" id="mY" value="${esc(yr)}" min="2000" max="2100"></label></div>
+    ${rows}${btn}</div>`;
 };
 const ageOf = dob => {
   if (!dob) return '';
@@ -460,13 +467,16 @@ document.addEventListener('click', async e => {
   else if (a === 'print') window.print();
   else if (a === 'pdfStu') { S.pdfId = id; render(); window.scrollTo(0, 0); }
   else if (a === 'pdfBack') { S.pdfId = null; render(); }
+  else if (a === 'mEdit') { S.mEdit = true; render(); }
   else if (a === 'saveMarks') {
     const marks = {};
     EXAMS.forEach(([e]) => {
       marks[e] = {};
       EXAM_SUBJ.forEach(([k]) => { const v = $('#m_' + e + '_' + k).value; marks[e][k] = v === '' ? '' : Number(v); });
     });
-    await setDoc(doc(db, 'students', id), { marks }, { merge: true });
+    await setDoc(doc(db, 'students', id), { marks: { [S.mYear || S.date.slice(0, 4)]: marks } }, { merge: true });
+    S.mEdit = false;
+    render();
     toast('மதிப்பெண் சேமிக்கப்பட்டது');
   }
   else if (a === 'saveInfo') {
@@ -498,6 +508,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'fc') { S.cls = e.target.value; render(); }
   if (e.target.id === 'fu') { S.ust = e.target.value; render(); }
   if (e.target.id === 'pd') { S.period = e.target.value; render(); }
+  if (e.target.id === 'mY') { S.mYear = e.target.value; render(); }
 });
 setInterval(() => { const c = document.getElementById('clock'); if (c) c.textContent = clockText(); }, 1000);
 </script>
