@@ -60,6 +60,12 @@ select{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line)
 .card:not(.noprint){border-left:6px solid #2e9e7a}
 button{border-radius:16px;background:linear-gradient(135deg,#1f6b4f,#2e9e7a);font-weight:700}
 button.ghost{background:transparent}
+
+/* விரைவு செயல்கள் */
+.qa{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.qa button{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:16px 10px;box-shadow:0 4px 12px rgba(0,0,0,.06);font-weight:700;display:flex;flex-direction:column;align-items:center;gap:8px}
+.qi{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;font-size:26px}
+.q1{background:#e6f7ee}.q2{background:#e8f1ff}.q3{background:#fff8db}.q4{background:#f3e8ff}
 </style>
 </head>
 <body>
@@ -91,7 +97,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today = () => new Date().toLocaleDateString('en-CA');
 
-const S = { ready: false, err: '', role: null, sid: null, students: {}, tab: 'a', date: today(), detail: null, msg: '', pending: false, delArm: null, cls: '', ust: '', report: false, period: 'M' };
+const S = { ready: false, err: '', role: null, sid: null, students: {}, tab: 'a', date: today(), detail: null, msg: '', pending: false, delArm: null, cls: '', ust: '', report: false, period: 'M', pdfId: null };
 let unsub = null;
 
 const photo = (s, cls = 'ph') => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.photo || '')
@@ -178,6 +184,57 @@ const summaryHtml = s => {
     <div class="stats"><div class="stat"><b>${dy(total)} நாள்</b>மொத்த கணக்கு<br><small>${total} பாடம்</small></div><div class="stat"><b>${pct}%</b>வருகை சதவீதம்</div></div>
   </div>`;
 };
+const statsOf = (s, key) => {
+  const ds = Object.entries(s.days || {}).filter(([d]) => d.startsWith(key));
+  const all = [];
+  ds.forEach(([, v]) => {
+    const ls = (v.lessons || []).filter(l => l.st);
+    if (ls.length) ls.forEach(l => all.push(l.st)); else for (let i = 0; i < 4; i++) all.push(stOf(v));
+  });
+  const c = { P: 0, A: 0, L: 0, B: 0 };
+  all.forEach(k => { if (c[k] !== undefined) c[k]++; });
+  const total = all.length;
+  const dy = n => Math.round(n / 4 * 100) / 100;
+  return { c, total, days: dy(total), pct: total ? Math.round(c.P / total * 1000) / 10 : 0, dy };
+};
+const studentPdfView = s => {
+  const Y = S.period === 'Y';
+  const key = Y ? S.date.slice(0, 4) : S.date.slice(0, 7);
+  const label = Y ? key + ' ஆண்டு' : key + ' மாதம்';
+  const st = statsOf(s, key), dy = st.dy;
+  const q = Object.entries(s.days || {}).filter(([d]) => d.startsWith(key)).sort((a, b) => a[0].localeCompare(b[0]))
+    .flatMap(([d, v]) => (v.lessons || []).filter(l => l.q).map(l => ({ d, n: l.s || '', u: l.u || '', q: l.q })));
+  const ust = [...new Set(q.map(x => x.u).filter(Boolean))].join(', ') || '—';
+  const last = q.length ? q[q.length - 1].q : '—';
+  return `<div class="wrap">
+    <div class="card noprint row"><button class="ghost" data-act="pdfBack">← திரும்பு</button><button data-act="print">PDF ஆக சேமி / அச்சடி</button></div>
+    <div class="card" style="color:#000;background:#fff">
+      <div class="row" style="align-items:center"><img src="${LOGO}" alt="" style="height:70px"><div><b style="font-size:18px">AL-MADHRASATHUL HAMIDHIYYA</b><br>KAYALPATNAM</div></div>
+      <hr>
+      <table class="tbl">
+        <tr><th>ID</th><td>${esc(s.id)}</td><th>மாணவர் பெயர்</th><td>${esc(s.name)}</td></tr>
+        <tr><th>உஸ்தாத்</th><td>${esc(ust)}</td><th>அறிக்கை காலம்</th><td>${label}</td></tr>
+      </table>
+      <h4>ஓதல் முன்னேற்றம்</h4>
+      <table class="tbl"><tr><th>தேதி</th><th>பாடம்</th><th>உஸ்தாத்</th><th>ஓதல்</th></tr>${q.map(x => `<tr><td>${x.d}</td><td>${esc(x.n)}</td><td>${esc(x.u)}</td><td>${esc(x.q)}</td></tr>`).join('') || '<tr><td colspan="4">பதிவு இல்லை</td></tr>'}</table>
+      <p>கடைசியாக ஓதியது: <b>${esc(last)}</b></p>
+      <h4>வருகை</h4>
+      <table class="tbl">
+        <tr><th>வந்தார் (P)</th><th>வரவில்லை (A)</th><th>விடுப்பு (L)</th><th>Baith (B)</th><th>மொத்தம்</th><th>வருகை %</th></tr>
+        <tr><td>${dy(st.c.P)} நாள் (${st.c.P} பாடம்)</td><td>${dy(st.c.A)} நாள் (${st.c.A} பாடம்)</td><td>${dy(st.c.L)} நாள் (${st.c.L} பாடம்)</td><td>${st.c.B} பாடம் (${dy(st.c.B)} நாள்)</td><td>${st.days} நாள்</td><td><b>${st.pct}%</b></td></tr>
+      </table>
+    </div>
+  </div>`;
+};
+const EXAMS = [['first', 'முதல் ஆண்டு'], ['half', 'அரை ஆண்டு'], ['full', 'முழு ஆண்டு']];
+const EXAM_SUBJ = [['full', 'ஃபுல் எக்ஸாம்'], ['tajweed', 'தஜ்வீத் எக்ஸாம்']];
+const marksHtml = (s, edit) => {
+  const m = s.marks || {};
+  const rows = EXAMS.map(([e, t]) => `<div style="margin:8px 0"><b>${t}</b><div class="row">${EXAM_SUBJ.map(([k, st]) => edit
+    ? `<label class="grow muted">${st}<input type="number" min="0" id="m_${e}_${k}" value="${esc(((m[e] || {})[k]) ?? '')}"></label>`
+    : `<div class="grow stat"><b>${esc(((m[e] || {})[k]) ?? '—')}</b>${st}</div>`).join('')}</div></div>`).join('');
+  return `<div class="card"><b>மதிப்பெண்</b>${rows}${edit ? `<div class="gap"></div><button data-act="saveMarks" data-id="${esc(s.id)}">மதிப்பெண் சேமி</button>` : ''}</div>`;
+};
 const ageOf = dob => {
   if (!dob) return '';
   const b = new Date(dob), t = new Date();
@@ -187,7 +244,7 @@ const ageOf = dob => {
   return y + ' வயது';
 };
 const idCardHtml = s => `<div class="card" style="border:2px solid var(--brand);border-radius:18px;padding:0;overflow:hidden">
-  <div style="background:var(--brand);color:#fff;padding:10px 14px;text-align:center"><b>AL-MADHRASATHUL HAMIDHIYYA</b><div style="font-size:13px;opacity:.9">KAYALPATNAM · மாணவர் அடையாள அட்டை</div></div>
+  <div style="background:var(--brand);color:#fff;padding:10px 14px;text-align:center"><b>AL-MADHRASATHUL HAMIDHIYYA</b><div style="font-size:13px;opacity:.9">KAYALPATNAM</div></div>
   <div class="row" style="padding:14px;align-items:flex-start">${photo(s, 'ph big')}<div class="grow"><b style="font-size:20px">${esc(s.name)}</b><div class="muted">ID: ${esc(s.id)} · ${esc(s.cls || '')}</div><div style="margin-top:6px">பிறந்த தேதி: <b>${esc(s.dob || '—')}</b></div><div>வயது: <b>${esc(ageOf(s.dob) || '—')}</b></div><div>சேர்ந்த தேதி: <b>${esc(s.joinDate || '—')}</b></div></div></div>
 </div>`;
 const profileHtml = s => {
@@ -229,26 +286,27 @@ function adminView() {
     return hdr('மாணவர் விவரம்', s.name) + `<div class="wrap">
       <button class="ghost" data-act="back">← திரும்பு</button><div class="gap"></div>
       <div class="card row">${photo(s)}<div class="grow"><b style="font-size:18px">${esc(s.name)}</b><div class="muted">ID ${esc(s.id)} · ${esc(s.cls || '')}</div></div></div>
-      ${idCardHtml(s)}${summaryHtml(s)}${profileHtml(s)}<div class="card"><b>மாணவர் விவரம் திருத்த</b><div class="gap"></div><input id="eN" value="${esc(s.name)}" placeholder="பெயர்"><div class="gap"></div><input id="eC" value="${esc(s.cls || '')}" placeholder="வகுப்பு"><div class="gap"></div>
+      ${idCardHtml(s)}${summaryHtml(s)}${profileHtml(s)}${marksHtml(s, true)}<div class="card"><b>மாணவர் விவரம் திருத்த</b><div class="gap"></div><input id="eN" value="${esc(s.name)}" placeholder="பெயர்"><div class="gap"></div><input id="eC" value="${esc(s.cls || '')}" placeholder="வகுப்பு"><div class="gap"></div>
       <input id="eMo" value="${esc(s.mother || '')}" placeholder="தாயார் பெயர்"><div class="gap"></div>
       <input id="eFa" value="${esc(s.father || '')}" placeholder="தந்தை பெயர்"><div class="gap"></div>
       <span class="muted">சேர்ந்த தேதி</span><input id="eJo" type="date" value="${esc(s.joinDate || '')}"><div class="gap"></div>
       <input id="ePh" value="${esc(s.parentPhone || '')}" placeholder="பெற்றோர் ஃபோன் நம்பர்"><div class="gap"></div>
       <span class="muted">பிறந்த தேதி</span><input id="eDb" type="date" value="${esc(s.dob || '')}"><div class="gap"></div>
       <span class="muted">ஓதி முடித்த தேதி</span><input id="eDo" type="date" value="${esc(s.completedDate || '')}"><div class="gap"></div>
-      <span class="muted">புகைப்படம் மாற்ற (விருப்பம்)</span><input type="file" id="eP" accept="image/*"><div class="gap"></div><div class="row"><button data-act="saveInfo" data-id="${esc(s.id)}">சேமி</button><button class="ghost" data-act="delStu" data-id="${esc(s.id)}">மாணவரை நீக்கு</button></div></div>
+      <span class="muted">புகைப்படம் மாற்ற (விருப்பம்)</span><input type="file" id="eP" accept="image/*"><div class="gap"></div><div class="row"><button data-act="saveInfo" data-id="${esc(s.id)}">சேமி</button><button data-act="pdfStu" data-id="${esc(s.id)}">PDF அறிக்கை</button><button class="ghost" data-act="delStu" data-id="${esc(s.id)}">மாணவரை நீக்கு</button></div></div>
       <div class="stats"><div class="stat"><b>${st.present}</b>இம்மாத வருகை</div><div class="stat"><b>${st.lessons}</b>இம்மாத பாடம்</div><div class="stat"><b>${all.present}</b>மொத்த வருகை</div></div>
       ${dayList(s)}</div>`;
   }
   const list = Object.values(S.students).filter(inList).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   return hdr('நிர்வாகி', 'உஸ்தாத் & மாணவர் பதிவுகள்') + `<div class="wrap">
+    <div class="qa"><button data-act="goList"><span class="qi q1">✅</span>வருகை பதிவு</button><button data-act="goAdd"><span class="qi q2">➕</span>புதிய மாணவர்</button><button data-act="report"><span class="qi q3">📊</span>அறிக்கை / PDF</button><button data-act="goUst"><span class="qi q4">👩‍🏫</span>உஸ்தாத் வாரியாக</button></div>
     <div class="card row"><label class="grow">தேதி<input type="date" id="dt" value="${S.date}"></label><span class="muted grow">${list.length} மாணவர்கள்</span></div>
     <div class="card row"><select id="fc" class="grow"><option value="">எல்லா வகுப்பும்</option>${classList().map(c => `<option ${S.cls === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><select id="fu" class="grow"><option value="">எல்லா உஸ்தாத்</option>${ustList().map(u => `<option ${S.ust === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select><button data-act="report">அறிக்கை / PDF</button></div>
     <div class="card"><b>கடவுச்சொல் மாற்று</b><div class="gap"></div>
       <input id="npw" type="password" placeholder="புதிய கடவுச்சொல் (குறைந்தது 6 எழுத்து)"><div class="gap"></div>
       <button data-act="chgPw">மாற்று</button>
     </div>
-    <div class="card"><b>புதிய மாணவர் சேர்க்க</b><div class="gap"></div>
+    <div class="card" id="addCard"><b>புதிய மாணவர் சேர்க்க</b><div class="gap"></div>
       <div class="row"><input id="nN" class="grow" placeholder="மாணவர் பெயர்"><input id="nI" class="grow" placeholder="ID (எ.கா. s001)"></div><div class="gap"></div>
       <div class="row"><input id="nP" class="grow" placeholder="கடவுச்சொல் (குறைந்தது 6)"><input id="nC" class="grow" placeholder="வகுப்பு"></div><div class="gap"></div>
       <div class="row"><input id="nMo" class="grow" placeholder="தாயார் பெயர்"><input id="nFa" class="grow" placeholder="தந்தை பெயர்"></div><div class="gap"></div>
@@ -267,7 +325,7 @@ function studentView() {
   if (!s) return hdr('மாணவர்', S.sid) + `<div class="wrap"><div class="card">இந்த மாணவருக்கு இன்னும் பதிவு இல்லை.</div></div>`;
   const st = monthStats(s, today().slice(0, 7));
   return hdr(s.name, `ID ${s.id} · ${s.cls || ''}`) + `<div class="wrap">
-    ${idCardHtml(s)}${profileHtml(s)}
+    ${idCardHtml(s)}${profileHtml(s)}${marksHtml(s, false)}
     <div class="stats"><div class="stat"><b>${st.present}</b>இம்மாத வருகை</div><div class="stat"><b>${st.lessons}</b>இம்மாத பாடம்</div></div>
     <h3 style="margin:14px 0 6px">பதிவுகள்</h3>${dayList(s)}</div>`;
 }
@@ -278,7 +336,7 @@ function render() {
   if (!S.ready) { app.innerHTML = `<div class="wrap"><p class="muted">ஏற்றுகிறது…</p></div>`; return; }
   if (!S.role) { app.innerHTML = loginView(); return; }
   if (S.role === 'other') { app.innerHTML = `<div class="wrap"><div class="card err">இந்தக் கணக்குக்கு அனுமதி இல்லை. நிர்வாகி அல்லது மாணவர் கணக்கில் உள்நுழையவும்.</div><button data-act="out">வெளியேறு</button></div>`; return; }
-  app.innerHTML = S.role === 'staff' ? (S.report ? reportView() : adminView()) : studentView();
+  app.innerHTML = S.role === 'staff' ? (S.pdfId && S.students[S.pdfId] ? studentPdfView(S.students[S.pdfId]) : S.report ? reportView() : adminView()) : studentView();
 }
 
 const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
@@ -396,7 +454,21 @@ document.addEventListener('click', async e => {
   else if (a === 'back') { S.detail = null; render(); }
   else if (a === 'report') { S.report = true; render(); }
   else if (a === 'back2') { S.report = false; render(); }
+  else if (a === 'goList') document.querySelector('.card[data-id]')?.scrollIntoView({ behavior: 'smooth' });
+  else if (a === 'goAdd') document.getElementById('addCard')?.scrollIntoView({ behavior: 'smooth' });
+  else if (a === 'goUst') document.getElementById('fu')?.scrollIntoView({ behavior: 'smooth' });
   else if (a === 'print') window.print();
+  else if (a === 'pdfStu') { S.pdfId = id; render(); window.scrollTo(0, 0); }
+  else if (a === 'pdfBack') { S.pdfId = null; render(); }
+  else if (a === 'saveMarks') {
+    const marks = {};
+    EXAMS.forEach(([e]) => {
+      marks[e] = {};
+      EXAM_SUBJ.forEach(([k]) => { const v = $('#m_' + e + '_' + k).value; marks[e][k] = v === '' ? '' : Number(v); });
+    });
+    await setDoc(doc(db, 'students', id), { marks }, { merge: true });
+    toast('மதிப்பெண் சேமிக்கப்பட்டது');
+  }
   else if (a === 'saveInfo') {
     const n = $('#eN').value.trim();
     if (!n) return toast('பெயர் வேண்டும்');
